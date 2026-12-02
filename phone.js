@@ -124,6 +124,10 @@
 
   // ------------------------------------------------------------------ the boards
   const S = { boards: {}, revs: {}, bases: {}, dirty: new Set(), cur: 'home', stack: [], ready: false, cursor: null, view: store.get('board.views') || {}, unseen: new Set(store.get('board.unseen') || []) };
+  // The red dot is for someone else's changes. Dropbox says who saved a file in a shared folder (sharing_info.modified_by);
+  // a save from your own account (the Mac, the PC, this phone, Claude) is never news, nor is any file no one else can reach.
+  const savedByOther = (e) => { const by = e.sharing_info && e.sharing_info.modified_by; return !!by && by !== ((store.get('board.auth') || {}).account || ''); };
+  if (store.get('board.dotRule') !== 2) { S.unseen.clear(); store.set('board.unseen', []); store.set('board.dotRule', 2); } // the old dots were for any change: start clean
   const B = () => S.boards[S.cur];
   const titleOf = (b) => (!b ? 'Missing' : b.id === 'home' ? 'Home' : b.title || 'Untitled');
   const inCol = (c, b) => !!(c && c.col && b.cards[c.col] && b.cards[c.col].type === 'column');
@@ -189,7 +193,8 @@
     let res; const upd = new Map(), gone = new Set();
     try { res = await rpc('files/list_folder/continue', { cursor: S.cursor }); }
     catch (e) { if (e.status === 409) { await firstSync(() => {}); render(); return; } throw e; } // the change feed was reset: start over
-    const take = (r) => { for (const e of r.entries) { const m = /^([A-Za-z0-9_-]+)\.json$/.exec(e.name || ''); if (!m || !/\/boards\//i.test(e.path_lower || '')) continue; if (e['.tag'] === 'deleted') { gone.add(m[1]); upd.delete(m[1]); } else if (e['.tag'] === 'file') { upd.set(m[1], e.rev); gone.delete(m[1]); } } };
+    const others = new Set(); // boards whose newest save someone else made
+    const take = (r) => { for (const e of r.entries) { const m = /^([A-Za-z0-9_-]+)\.json$/.exec(e.name || ''); if (!m || !/\/boards\//i.test(e.path_lower || '')) continue; if (e['.tag'] === 'deleted') { gone.add(m[1]); upd.delete(m[1]); others.delete(m[1]); } else if (e['.tag'] === 'file') { upd.set(m[1], e.rev); gone.delete(m[1]); if (savedByOther(e)) others.add(m[1]); else others.delete(m[1]); } } };
     take(res); while (res.has_more) { res = await rpc('files/list_folder/continue', { cursor: res.cursor }); take(res); }
     let touchedCur = false;
     for (const [id, rev] of upd) {
@@ -200,7 +205,7 @@
       if (S.dirty.has(id) && S.boards[id]) { S.boards[id] = merge3(S.bases[id], S.boards[id], disk); S.boards[id].id = id; }
       else S.boards[id] = disk;
       S.revs[id] = got || rev; S.bases[id] = JSON.parse(JSON.stringify(disk));
-      if (id !== S.cur) { S.unseen.add(id); } else touchedCur = true;
+      if (id !== S.cur) { if (others.has(id)) S.unseen.add(id); } else touchedCur = true;
       await keep(id);
     }
     for (const id of gone) { if (S.dirty.has(id)) continue; delete S.boards[id]; delete S.revs[id]; delete S.bases[id]; S.unseen.delete(id); await DB.del('boards', id); }
