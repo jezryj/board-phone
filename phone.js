@@ -129,7 +129,9 @@
   const savedByOther = (e) => { const by = e.sharing_info && e.sharing_info.modified_by; return !!by && by !== ((store.get('board.auth') || {}).account || ''); };
   if (store.get('board.dotRule') !== 2) { S.unseen.clear(); store.set('board.unseen', []); store.set('board.dotRule', 2); } // the old dots were for any change: start clean
   const B = () => S.boards[S.cur];
-  const titleOf = (b) => (!b ? 'Missing' : b.id === 'home' ? 'Home' : b.title || 'Untitled');
+  // a locked notebook is scrambled on disk and only BOARD on the Mac or the PC opens it: here it shows as locked, takes nothing
+  const isLocked = (b) => !!(b && (b.lock || b.sealed));
+  const titleOf = (b) => (!b ? 'Missing' : b.id === 'home' ? 'Home' : b.title || (isLocked(b) ? 'Locked notebook' : 'Untitled'));
   const inCol = (c, b) => !!(c && c.col && b.cards[c.col] && b.cards[c.col].type === 'column');
   const isTray = (c) => !!c && c.type === 'column' && c.tray === true;
   const colKids = (b, colId) => Object.values(b.cards).filter((c) => c.col === colId).sort((a, z) => (a.ord || 0) - (z.ord || 0));
@@ -348,8 +350,9 @@
       const sb = S.boards[c.boardId]; el.classList.toggle('shortcut', !!c.shortcut);
       const tile = h('div', 'tile'); const ico = h('div', 'ico'); if (sb && /^#[0-9a-f]{6}$/i.test(sb.color || '')) ico.style.background = sb.color; if (sb && sb.icon) ico.textContent = [...sb.icon].slice(0, 2).join('');
       tile.append(ico); if (unseenAll().has(c.boardId)) tile.append(h('span', 'udot'));
-      add(tile, h('div', 'btitle', sb ? sb.title || 'Untitled' : 'Missing board'));
-      if (sb) { const n = boardCount(sb); add(h('div', 'bcount', n ? n + (n === 1 ? ' card' : ' cards') : 'Empty')); }
+      add(tile, h('div', 'btitle', sb ? titleOf(sb) : 'Missing board'));
+      if (sb && isLocked(sb)) { el.classList.add('nb-locked'); add(h('div', 'bcount', 'Locked')); }
+      else if (sb) { const n = boardCount(sb); add(h('div', 'bcount', n ? n + (n === 1 ? ' card' : ' cards') : 'Empty')); }
     } else if (c.type === 'todo') {
       if (c.title) add(h('div', 'ttitle', c.title));
       (c.items || []).forEach((it) => { const row = h('label', 'titem' + (it.done ? ' done' : '')); row.dataset.item = it.id; const box = h('span', 'tbox'); row.append(box, h('span', 'ttext', it.text || '')); add(row); });
@@ -403,6 +406,11 @@
     const tray = trayOf(b); const tn = tray ? colKids(b, tray.id).length : 0;
     $('#trayBtn').hidden = !tn; $('#trayBtn').textContent = 'Unsorted · ' + tn;
     screen.textContent = ''; screen.className = 'mode-' + mode;
+    document.body.classList.toggle('locked', isLocked(b));
+    if (isLocked(b)) { // what is in it is scrambled: nothing to show here, and nothing can be added
+      const note = h('div', 'locked-note'); note.append(h('div', 'lkico', '🔒'), h('div', 'lktitle', 'Locked'), h('p', '', 'Open it in BOARD on the Mac or the PC, with its password. Nothing can be added to it from here.'));
+      screen.append(note); return;
+    }
     if (mode === 'board') renderCanvas(b); else renderList(b, mode === 'grid');
   }
   // ---- list: the board read top to bottom, columns as sections
@@ -577,7 +585,7 @@
     Object.assign(card, { id: uid('c'), col: tray.id, ord: 0, x: 0, y: 0, z: 1, m: Date.now() });
     b.cards[card.id] = card; changed(); render(); return card;
   }
-  $('#addBtn').addEventListener('click', () => openSheet((body) => {
+  $('#addBtn').addEventListener('click', () => (isLocked(B()) ? toast('This notebook is locked. Add to it in BOARD on the Mac.') : openSheet((body) => {
     body.append(h('div', 'stitle', 'Add to ' + titleOf(B())));
     const grid = h('div', 'addgrid');
     grid.append(btn('Note', 'big', () => { closeSheet(); setTimeout(() => { const c = addCard({ type: 'note', w: 240, html: '' }); c._new = true; editNote(c); }, 220); }));
@@ -585,7 +593,7 @@
     grid.append(btn('Link', 'big', () => { closeSheet(); setTimeout(addLink, 220); }));
     grid.append(btn('To-do', 'big', () => { closeSheet(); setTimeout(() => { const c = addCard({ type: 'todo', w: 260, title: '', items: [] }); editTodo(c); }, 220); }));
     body.append(grid, btn('Cancel', 'quiet', closeSheet));
-  }));
+  })));
   function addLink() {
     openSheet((body) => {
       body.append(h('div', 'stitle', 'Paste a link'));
@@ -612,6 +620,7 @@
   // photos: shrunk to a sensible size on the phone, kept here until they're up, then sent to the BOARD folder
   $('#photoInput').addEventListener('change', async (e) => {
     const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    if (isLocked(B())) { toast('This notebook is locked. Add to it in BOARD on the Mac.'); return; } // a photo sent up here would be in the open
     for (const f of files) {
       try {
         const { blob, w, hh } = await shrink(f);
@@ -655,6 +664,7 @@
         const q = inp.value.trim().toLowerCase(); out.textContent = ''; if (q.length < 2) return; let n = 0;
         for (const b of Object.values(S.boards)) {
           if (n > 60) break;
+          if (isLocked(b)) { if (b.title && b.title.toLowerCase().includes(q)) { out.append(result(b.id, '▦ ' + b.title, '')); n++; } continue; } // only a locked notebook's name, never what is in it
           if (titleOf(b).toLowerCase().includes(q)) { out.append(result(b.id, '▦ ' + titleOf(b), '')); n++; }
           for (const c of Object.values(b.cards)) {
             const t = (c.type === 'note' ? textOf(c.html) : [c.title, c.caption, c.desc, c.url, ...(c.items || []).map((i) => i.text)].filter(Boolean).join(' '));

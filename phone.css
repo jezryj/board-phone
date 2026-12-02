@@ -75,3 +75,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 [hidden] { display: none !important; }
 .linkbtn { display: grid; place-items: center; text-decoration: none; }
 .media.nostill { background: #1b1f25; } .media.broken img, img.broken { visibility: hidden; }
+/* a locked notebook: scrambled on disk, opened only in BOARD on the Mac or the PC; here it shows as locked and takes nothing */
+body.locked #addBtn, body.locked #viewBtn, body.locked #trayBtn { display: none !important; }
+.locked-note { display: grid; justify-items: center; gap: 8px; padding: 18vh 32px 0; text-align: center; color: var(--ink-2); }
+.locked-note .lkico { font-size: 40px; line-height: 1; }
+.locked-note .lktitle { font-weight: 600; font-size: 17px; color: var(--ink); }
+.locked-note p { margin: 0; max-width: 300px; font-size: 14px; line-height: 1.45; }
+.nb-locked .ico { filter: saturate(.3); }
