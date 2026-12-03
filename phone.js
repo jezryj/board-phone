@@ -328,6 +328,7 @@
   const INKS = { ink: '#1b1f25', red: '#e5484d', blue: '#3b82f6', green: '#30a46c', yellow: '#f5b400' };
   function cardEl(c, b, where) {
     const el = h('div', 'card t-' + (c.type || 'note')); el.dataset.id = c.id;
+    if (/^(yellow|orange|red|pink|purple|blue|green|grey)$/.test(c.color || '') && /^(note|todo|link|table|column)$/.test(c.type) && !c.tray) el.classList.add('cc', 'cc-' + c.color); // a card's colour, set on the Mac or by Claude
     const add = (...x) => el.append(...x);
     if (c.type === 'note') { const body = h('div', 'nbody'); body.innerHTML = sanitize(c.html); if (!textOf(c.html)) body.classList.add('empty'); add(body); }
     else if (c.type === 'image') {

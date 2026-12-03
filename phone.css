@@ -82,3 +82,7 @@ body.locked #addBtn, body.locked #viewBtn, body.locked #trayBtn { display: none 
 .locked-note .lktitle { font-weight: 600; font-size: 17px; color: var(--ink); }
 .locked-note p { margin: 0; max-width: 300px; font-size: 14px; line-height: 1.45; }
 .nb-locked .ico { filter: saturate(.3); }
+/* card colours (c.color), like sticky notes; in dark mode the colour is mixed into the dark paper */
+.card.cc { background: var(--cc); } .t-column.cc { background: color-mix(in srgb, var(--cc) 70%, var(--hover)); }
+.cc-yellow { --cc: #fff1a1; } .cc-orange { --cc: #ffd9ad; } .cc-red { --cc: #ffcbc6; } .cc-pink { --cc: #ffcce2; } .cc-purple { --cc: #e3d6fb; } .cc-blue { --cc: #cfe7ff; } .cc-green { --cc: #cdeccb; } .cc-grey { --cc: #e4e4e2; }
+@media (prefers-color-scheme: dark) { .card.cc { background: color-mix(in srgb, var(--cc) 30%, var(--card)); } .t-column.cc { background: color-mix(in srgb, var(--cc) 22%, var(--hover)); } }
