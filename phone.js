@@ -322,7 +322,15 @@
     }
   }
   const sanitize = (html) => { const t = document.createElement('template'); t.innerHTML = html || ''; cleanNode(t.content); return t.innerHTML; };
-  const textOf = (html) => { const t = document.createElement('template'); t.innerHTML = html || ''; return (t.content.textContent || '').trim(); };
+  // a note's words as plain text, with a new line wherever the note starts one (a <br>, a paragraph, a list item),
+  // so a title and the line under it never run together ("Spring planMove the rhubarb…"); the same reader as the Mac's
+  const TEXT_BLOCKS = new Set(['DIV', 'P', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'PRE', 'TR']);
+  const textOf = (html) => {
+    const t = document.createElement('template'); t.innerHTML = html || ''; let s = '';
+    const nl = () => { if (s && s[s.length - 1] !== '\n') s += '\n'; };
+    const walk = (n) => { for (const k of n.childNodes) { if (k.nodeType === 3) s += k.data; else if (k.nodeName === 'BR') s += '\n'; else if (k.nodeType === 1) { const blk = TEXT_BLOCKS.has(k.nodeName); if (blk) nl(); walk(k); if (blk) nl(); } } };
+    walk(t.content); return s.trim();
+  };
 
   // ------------------------------------------------------------------ drawing a card (the same card shapes as the Mac, sized for a phone)
   const INKS = { ink: '#1b1f25', red: '#e5484d', blue: '#3b82f6', green: '#30a46c', yellow: '#f5b400' };
@@ -668,7 +676,7 @@
           if (isLocked(b)) { if (b.title && b.title.toLowerCase().includes(q)) { out.append(result(b.id, '▦ ' + b.title, '')); n++; } continue; } // only a locked notebook's name, never what is in it
           if (titleOf(b).toLowerCase().includes(q)) { out.append(result(b.id, '▦ ' + titleOf(b), '')); n++; }
           for (const c of Object.values(b.cards)) {
-            const t = (c.type === 'note' ? textOf(c.html) : [c.title, c.caption, c.desc, c.url, ...(c.items || []).map((i) => i.text)].filter(Boolean).join(' '));
+            const t = (c.type === 'note' ? textOf(c.html).replace(/\s+/g, ' ') : [c.title, c.caption, c.desc, c.url, ...(c.items || []).map((i) => i.text)].filter(Boolean).join(' '));
             const at = t.toLowerCase().indexOf(q); if (at < 0) continue;
             out.append(result(b.id, t.slice(Math.max(0, at - 30), at + 70), titleOf(b))); if (++n > 60) break;
           }
