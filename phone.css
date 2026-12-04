@@ -86,3 +86,8 @@ body.locked #addBtn, body.locked #viewBtn, body.locked #trayBtn { display: none 
 .card.cc { background: var(--cc); } .t-column.cc { background: color-mix(in srgb, var(--cc) 70%, var(--hover)); }
 .cc-yellow { --cc: #fff1a1; } .cc-orange { --cc: #ffd9ad; } .cc-red { --cc: #ffcbc6; } .cc-pink { --cc: #ffcce2; } .cc-purple { --cc: #e3d6fb; } .cc-blue { --cc: #cfe7ff; } .cc-green { --cc: #cdeccb; } .cc-grey { --cc: #e4e4e2; }
 @media (prefers-color-scheme: dark) { .card.cc { background: color-mix(in srgb, var(--cc) 30%, var(--card)); } .t-column.cc { background: color-mix(in srgb, var(--cc) 22%, var(--hover)); } }
+.cc-yellow { --cd: #d9a900; } .cc-orange { --cd: #e9822b; } .cc-red { --cd: #d9534a; } .cc-pink { --cd: #d6609a; } .cc-purple { --cd: #8a68d0; } .cc-blue { --cd: #3f8bd6; } .cc-green { --cd: #46a35c; } .cc-grey { --cd: #868b94; }
+.nbc .ico { background: var(--cd); }
+body[data-bg] { background-color: color-mix(in srgb, var(--bgc) 55%, var(--canvas)); }
+body[data-bg="yellow"] { --bgc: #fff1a1; } body[data-bg="orange"] { --bgc: #ffd9ad; } body[data-bg="red"] { --bgc: #ffcbc6; } body[data-bg="pink"] { --bgc: #ffcce2; } body[data-bg="purple"] { --bgc: #e3d6fb; } body[data-bg="blue"] { --bgc: #cfe7ff; } body[data-bg="green"] { --bgc: #cdeccb; } body[data-bg="grey"] { --bgc: #e4e4e2; }
+@media (prefers-color-scheme: dark) { body[data-bg] { background-color: color-mix(in srgb, var(--bgc) 13%, var(--canvas)); } }

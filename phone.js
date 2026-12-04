@@ -334,9 +334,10 @@
 
   // ------------------------------------------------------------------ drawing a card (the same card shapes as the Mac, sized for a phone)
   const INKS = { ink: '#1b1f25', red: '#e5484d', blue: '#3b82f6', green: '#30a46c', yellow: '#f5b400' };
+  const CCOL = /^(yellow|orange|red|pink|purple|blue|green|grey)$/;
   function cardEl(c, b, where) {
     const el = h('div', 'card t-' + (c.type || 'note')); el.dataset.id = c.id;
-    if (/^(yellow|orange|red|pink|purple|blue|green|grey)$/.test(c.color || '') && /^(note|todo|link|table|column)$/.test(c.type) && !c.tray) el.classList.add('cc', 'cc-' + c.color); // a card's colour, set on the Mac or by Claude
+    if (CCOL.test(c.color || '') && /^(note|todo|link|table|column)$/.test(c.type) && !c.tray) el.classList.add('cc', 'cc-' + c.color); // a card's colour, set on the Mac or by Claude
     const add = (...x) => el.append(...x);
     if (c.type === 'note') { const body = h('div', 'nbody'); body.innerHTML = sanitize(c.html); if (!textOf(c.html)) body.classList.add('empty'); add(body); }
     else if (c.type === 'image') {
@@ -357,7 +358,7 @@
       body.append(h('div', 'lsite', c.site || hostOf(c.url || ''))); add(body);
     } else if (c.type === 'board') {
       const sb = S.boards[c.boardId]; el.classList.toggle('shortcut', !!c.shortcut);
-      const tile = h('div', 'tile'); const ico = h('div', 'ico'); if (sb && /^#[0-9a-f]{6}$/i.test(sb.color || '')) ico.style.background = sb.color; if (sb && sb.icon) ico.textContent = [...sb.icon].slice(0, 2).join('');
+      const tile = h('div', 'tile'); const ico = h('div', 'ico'); if (sb && /^#[0-9a-f]{6}$/i.test(sb.color || '')) ico.style.background = sb.color; if (sb && CCOL.test(sb.color || '')) el.classList.add('nbc', 'cc-' + sb.color); // the notebook's own colour if (sb && sb.icon) ico.textContent = [...sb.icon].slice(0, 2).join('');
       tile.append(ico); if (unseenAll().has(c.boardId)) tile.append(h('span', 'udot'));
       add(tile, h('div', 'btitle', sb ? titleOf(sb) : 'Missing board'));
       if (sb && isLocked(sb)) { el.classList.add('nb-locked'); add(h('div', 'bcount', 'Locked')); }
@@ -415,6 +416,7 @@
     const tray = trayOf(b); const tn = tray ? colKids(b, tray.id).length : 0;
     $('#trayBtn').hidden = !tn; $('#trayBtn').textContent = 'Unsorted · ' + tn;
     screen.textContent = ''; screen.className = 'mode-' + mode;
+    if (CCOL.test(b.bg || '')) document.body.dataset.bg = b.bg; else delete document.body.dataset.bg; // the notebook's background colour
     document.body.classList.toggle('locked', isLocked(b));
     if (isLocked(b)) { // what is in it is scrambled: nothing to show here, and nothing can be added
       const note = h('div', 'locked-note'); note.append(h('div', 'lkico', '🔒'), h('div', 'lktitle', 'Locked'), h('p', '', 'Open it in BOARD on the Mac or the PC, with its password. Nothing can be added to it from here.'));
