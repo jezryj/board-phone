@@ -32,6 +32,20 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .card.t-panel { overflow: visible; box-shadow: 0 0 0 1px rgba(15,20,30,.10); }
 @media (prefers-color-scheme: dark) { .card.t-panel { box-shadow: 0 0 0 1px rgba(255,255,255,.10); } }
 .pnname { position: absolute; left: 2px; bottom: 100%; padding-bottom: 5px; font-size: 12px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+/* the hexagon look, as on the Mac: a notebook is a hexagon with its name and count inside */
+.t-board.hex { padding: 0; }
+.t-board.hex .hexa { position: absolute; inset: 0; height: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 15px; background: var(--card); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.t-board.hex .hexedge { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.t-board.hex .hexedge polygon { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linejoin: round; }
+.t-board.hex.shortcut .hexedge polygon { stroke-dasharray: 5 4; }
+.t-board.hex .missing .hexedge polygon, .t-board.hex .tile.missing .hexedge polygon { stroke-dasharray: 2 5; }
+.t-board.hex .tile.missing { background: transparent; }
+.t-board.hex .btitle { position: relative; max-width: 100%; font-size: 11.5px; line-height: 1.22; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.t-board.hex .bcount { position: relative; font-size: 9.5px; line-height: 1.25; }
+.t-board.hex .udot { right: 26px; top: 34px; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--card); }
+.t-board.hex.nbc .hexa { background: var(--cc); }
+@media (prefers-color-scheme: dark) { .t-board.hex.nbc .hexa { background: color-mix(in srgb, var(--cc) 30%, var(--card)); } }
+.t-board.hex.nb-locked .hexa { filter: saturate(.3); }
 .t-board.pn-on .btitle { color: #1b1f25; } .t-board.pn-on .bcount { color: #6b7480; }
 .t-board.pn-on.pn-ondark .btitle { color: #eef0f2; } .t-board.pn-on.pn-ondark .bcount { color: #a3aab4; }
 .tile { position: relative; height: 72px; display: grid; place-items: center; }

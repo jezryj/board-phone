@@ -14,7 +14,7 @@
   // ------------------------------------------------------------------ settings
   const APP_KEY = '44iohoedl3b6t4h';
   const ROOT = '/BOARD';
-  const VERSION = 'phone-0.1';
+  const VERSION = 'phone-0.1 · v11';
   // tests run against a pretend Dropbox on this computer; that switch only works on a local address
   const mockBase = (() => { const m = /[?&]mock=([^&]+)/.exec(location.search); return m && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? decodeURIComponent(m[1]) : ''; })();
   const HOST = mockBase ? { api: mockBase, content: mockBase, notify: mockBase, www: mockBase } : { api: 'https://api.dropboxapi.com', content: 'https://content.dropboxapi.com', notify: 'https://notify.dropboxapi.com', www: 'https://www.dropbox.com' };
@@ -140,6 +140,31 @@
   const panelHex = (c) => (/^#[0-9a-f]{6}$/i.test((c && c.color) || '') ? c.color.toLowerCase() : '#ffffff');
   const panelDark = (hex) => { const v = [1, 3, 5].map((i) => { const k = parseInt(hex.slice(i, i + 2), 16) / 255; return k <= 0.03928 ? k / 12.92 : Math.pow((k + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] < 0.18; };
   const boardCount = (b) => Object.values(b.cards).filter((c) => !isTray(c) && !isPanel(c)).length;
+  // The hexagon look, as on the Mac: a notebook is a hexagon with its name inside, and it keeps a place of its own for that
+  // look (hx, hy). A page the Mac hasn't shown that way yet gets its notebooks gathered into combs there; here they are
+  // gathered the same way, in memory only. Nothing about places is ever saved from the phone. The menu can turn it off.
+  const HEXW = 135, HEXH = 156, HEX_LR = 81, HEX_D = HEX_LR * Math.sqrt(3);
+  const hexOn = () => store.get('board.hex') !== false;
+  const isHexTile = (c, b) => !!c && c.type === 'board' && !inCol(c, b) && !((S.boards[c.boardId] || {}).book);
+  function hexPlaces(b) {
+    const out = new Map(); if (!hexOn()) return out;
+    for (const c of Object.values(b.cards)) if (c.type === 'board' && !inCol(c, b)) out.set(c.id, typeof c.hx === 'number' && typeof c.hy === 'number' ? { x: c.hx, y: c.hy } : { x: c.x || 0, y: c.y || 0 });
+    if (!b.hexed) { // the Mac's hexArrange: tiles near each other become one comb, row by row from that group's top left
+      const tiles = Object.values(b.cards).filter((c) => isHexTile(c, b)).map((c) => ({ id: c.id, x: out.get(c.id).x, y: out.get(c.id).y }));
+      const group = new Map(tiles.map((t) => [t.id, t.id])); const find = (id) => { while (group.get(id) !== id) id = group.get(id); return id; };
+      for (const a of tiles) for (const z of tiles) if (a !== z && Math.abs(a.x - z.x) < 230 && Math.abs(a.y - z.y) < 250) group.set(find(a.id), find(z.id));
+      const groups = new Map(); for (const t of tiles) { const g = find(t.id); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); }
+      const r2 = (v) => Math.round(v * 100) / 100;
+      for (const list of groups.values()) {
+        list.sort((a, z) => (a.y - z.y) || (a.x - z.x));
+        const x0 = Math.min(...list.map((t) => t.x)), y0 = list[0].y, rows = [];
+        for (const t of list) { const row = rows[rows.length - 1]; if (row && t.y - row[0].y < 70) row.push(t); else rows.push([t]); }
+        rows.forEach((row, r) => { row.sort((a, z) => a.x - z.x); row.forEach((t, j) => out.set(t.id, { x: r2(x0 + HEX_D * (j + (r % 2) / 2)), y: r2(y0 + HEX_LR * 1.5 * r) })); });
+      }
+    }
+    return out;
+  }
+  const HEX_SVG = '<svg class="hexedge" viewBox="0 0 135 156" aria-hidden="true"><polygon points="67.5,1.5 133.7,39.8 133.7,116.2 67.5,154.5 1.3,116.2 1.3,39.8"/></svg>';
   function ensureTray(b) { let t = trayOf(b); if (!t) { t = { id: uid('c'), type: 'column', tray: true, title: 'Unsorted', x: 0, y: 0, w: 304, z: 0, m: Date.now() }; b.cards[t.id] = t; } return t; }
 
   // ---- merging: the same rule the Mac uses (merge3 in app/server.py)
@@ -363,10 +388,13 @@
     } else if (c.type === 'board') {
       const sb = S.boards[c.boardId]; el.classList.toggle('shortcut', !!c.shortcut);
       const tile = h('div', 'tile'); const ico = h('div', 'ico'); if (sb && /^#[0-9a-f]{6}$/i.test(sb.color || '')) ico.style.background = sb.color; if (sb && CCOL.test(sb.color || '')) el.classList.add('nbc', 'cc-' + sb.color); // the notebook's own colour if (sb && sb.icon) ico.textContent = [...sb.icon].slice(0, 2).join('');
-      tile.append(ico); if (unseenAll().has(c.boardId)) tile.append(h('span', 'udot'));
-      add(tile, h('div', 'btitle', sb ? titleOf(sb) : 'Missing board'));
-      if (sb && isLocked(sb)) { el.classList.add('nb-locked'); add(h('div', 'bcount', 'Locked')); }
-      else if (sb) { const n = boardCount(sb); add(h('div', 'bcount', n ? n + (n === 1 ? ' card' : ' cards') : 'Empty')); }
+      const hex = where === 'canvas' && hexOn() && isHexTile(c, b); // the name and the count sit inside the hexagon, as on the Mac
+      if (hex) { el.classList.add('hex'); tile.className = 'tile hexa' + (sb ? '' : ' missing'); tile.innerHTML = HEX_SVG; } else tile.append(ico);
+      if (unseenAll().has(c.boardId)) tile.append(h('span', 'udot'));
+      const into = hex ? (...x) => tile.append(...x) : add;
+      add(tile); into(h('div', 'btitle', sb ? titleOf(sb) : 'Missing board'));
+      if (sb && isLocked(sb)) { el.classList.add('nb-locked'); into(h('div', 'bcount', 'Locked')); }
+      else if (sb) { const n = boardCount(sb); into(h('div', 'bcount', n ? n + (n === 1 ? ' card' : ' cards') : 'Empty')); }
     } else if (c.type === 'todo') {
       if (c.title) add(h('div', 'ttitle', c.title));
       (c.items || []).forEach((it) => { const row = h('label', 'titem' + (it.done ? ' done' : '')); row.dataset.item = it.id; const box = h('span', 'tbox'); row.append(box, h('span', 'ttext', it.text || '')); add(row); });
@@ -431,7 +459,8 @@
   // ---- list: the board read top to bottom, columns as sections
   function readingOrder(b) {
     const top = Object.values(b.cards).filter((c) => !inCol(c, b) && !isTray(c) && !isPanel(c));
-    top.sort((a, z) => (Math.abs((a.y || 0) - (z.y || 0)) < 40 ? (a.x || 0) - (z.x || 0) : (a.y || 0) - (z.y || 0)));
+    const P = hexPlaces(b), at = (c) => P.get(c.id) || { x: c.x || 0, y: c.y || 0 };
+    top.sort((a, z) => (Math.abs(at(a).y - at(z).y) < 40 ? at(a).x - at(z).x : at(a).y - at(z).y));
     return top;
   }
   function renderList(b, grid) {
@@ -450,21 +479,23 @@
   function renderCanvas(b) {
     const stage = h('div', 'stage'), world = h('div', 'world'); stage.append(world);
     const top = Object.values(b.cards).filter((c) => !inCol(c, b) && !isTray(c));
+    const P = hexPlaces(b), at = (c) => P.get(c.id) || { x: c.x || 0, y: c.y || 0 };
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const c of top) {
-      const el = cardEl(c, b, 'canvas'); el.style.left = (c.x || 0) + 'px'; el.style.top = (c.y || 0) + 'px'; el.style.width = (c.type === 'board' ? 128 : c.w || 240) + 'px'; el.style.zIndex = c.z || 0;
+      const p = at(c), el = cardEl(c, b, 'canvas'); el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.width = (c.type === 'board' ? 128 : c.w || 240) + 'px'; el.style.zIndex = c.z || 0;
       if (isPanel(c)) { el.style.width = (c.w || 640) + 'px'; el.style.height = (c.h || 400) + 'px'; if (!(c.z < 0)) el.style.zIndex = -1; }
+      if (el.classList.contains('hex')) { el.style.width = HEXW + 'px'; el.style.height = HEXH + 'px'; }
       world.append(el);
-      minX = Math.min(minX, c.x || 0); minY = Math.min(minY, c.y || 0); maxX = Math.max(maxX, (c.x || 0) + (c.w || 240)); maxY = Math.max(maxY, (c.y || 0) + 200);
+      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + (el.classList.contains('hex') ? HEXW : c.w || 240)); maxY = Math.max(maxY, p.y + 200);
     }
     screen.append(stage);
     if (!top.length) { stage.append(h('div', 'empty', 'Nothing on this board yet. Tap + to add something.')); return; }
     // lines and pen marks, once the cards have their real sizes
     requestAnimationFrame(() => {
-      for (const el of world.children) { const c = b.cards[el.dataset.id]; if (c) { maxY = Math.max(maxY, (c.y || 0) + el.offsetHeight); } }
+      for (const el of world.children) { const c = b.cards[el.dataset.id]; if (c) { maxY = Math.max(maxY, at(c).y + el.offsetHeight); } }
       const panels = top.filter(isPanel).sort((p, q) => (q.z || 0) - (p.z || 0)); // the top one first
-      if (panels.length) for (const el of world.children) { const c = b.cards[el.dataset.id]; if (!c || c.type !== 'board') continue; const cx = (c.x || 0) + el.offsetWidth / 2, cy = (c.y || 0) + el.offsetHeight / 2; const p = panels.find((k) => cx >= k.x && cx <= k.x + (k.w || 640) && cy >= k.y && cy <= k.y + (k.h || 400)); if (p) el.classList.add('pn-on', panelDark(panelHex(p)) ? 'pn-ondark' : 'pn-onlight'); }
-      drawOverlay(b, world);
+      if (panels.length) for (const el of world.children) { const c = b.cards[el.dataset.id]; if (!c || c.type !== 'board' || el.classList.contains('hex')) continue; const cx = at(c).x + el.offsetWidth / 2, cy = at(c).y + el.offsetHeight / 2; const p = panels.find((k) => cx >= k.x && cx <= k.x + (k.w || 640) && cy >= k.y && cy <= k.y + (k.h || 400)); if (p) el.classList.add('pn-on', panelDark(panelHex(p)) ? 'pn-ondark' : 'pn-onlight'); }
+      drawOverlay(b, world, at);
       const saved = S.view['cam:' + S.cur];
       const W = stage.clientWidth, H = stage.clientHeight; const pad = 16;
       const z = clamp((W - pad * 2) / Math.max(200, maxX - minX), 0.12, 1.2);
@@ -503,9 +534,9 @@
     stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
     stage.addEventListener('wheel', (e) => { e.preventDefault(); const r = stage.getBoundingClientRect(); const z = clamp(cam.z * Math.exp(-e.deltaY * 0.004), 0.08, 3); const wx = (e.clientX - r.left - cam.x) / cam.z, wy = (e.clientY - r.top - cam.y) / cam.z; cam = { z, x: e.clientX - r.left - wx * z, y: e.clientY - r.top - wy * z }; applyCam(world); saveCam(); }, { passive: false });
   }
-  function drawOverlay(b, world) {
+  function drawOverlay(b, world, at) {
     const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'overlay');
-    const rect = (id) => { const el = world.querySelector('.card[data-id="' + CSS.escape(id) + '"]'); if (!el) return null; const c = b.cards[id]; return { x: c.x || 0, y: c.y || 0, w: el.offsetWidth, h: el.offsetHeight }; };
+    const rect = (id) => { const el = world.querySelector('.card[data-id="' + CSS.escape(id) + '"]'); if (!el) return null; const c = b.cards[id]; const p = at ? at(c) : { x: c.x || 0, y: c.y || 0 }; return { x: p.x, y: p.y, w: el.offsetWidth, h: el.offsetHeight }; };
     const endR = (e) => (e && e.card ? rect(e.card) : e ? { x: e.x, y: e.y, w: 0, h: 0 } : null);
     const edge = (r, t) => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = t.x - cx, dy = t.y - cy; if (!dx && !dy) return { x: cx, y: cy }; const k = Math.min(Math.abs(dx) > 0.001 ? (r.w / 2 + 7) / Math.abs(dx) : Infinity, Math.abs(dy) > 0.001 ? (r.h / 2 + 7) / Math.abs(dy) : Infinity, 1); return { x: cx + dx * k, y: cy + dy * k }; };
     for (const ln of Object.values(b.lines || {})) {
@@ -671,6 +702,7 @@
     body.append(h('div', 'snote', a ? 'Signed in to Dropbox. ' + Object.keys(S.boards).length + ' boards on this phone.' : 'Not signed in.'));
     body.append(btn('Sync now', '', () => { closeSheet(); sync(); }));
     body.append(btn('Search', '', () => { closeSheet(); setTimeout(searchSheet, 220); }));
+    body.append(btn('Notebooks as hexagons: ' + (hexOn() ? 'On' : 'Off'), '', () => { store.set('board.hex', !hexOn()); closeSheet(); render(); })); // as on the Mac; Off shows them the usual way
     if (a) body.append(btn('Sign out of Dropbox', 'danger', async () => { store.del('board.auth'); await DB.clear('boards'); await DB.clear('blobs'); await DB.del('meta', 'cursor'); location.reload(); }));
     body.append(h('div', 'snote small', VERSION), btn('Close', 'quiet', closeSheet));
   }));
