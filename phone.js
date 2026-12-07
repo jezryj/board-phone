@@ -136,7 +136,10 @@
   const isTray = (c) => !!c && c.type === 'column' && c.tray === true;
   const colKids = (b, colId) => Object.values(b.cards).filter((c) => c.col === colId).sort((a, z) => (a.ord || 0) - (z.ord || 0));
   const trayOf = (b) => Object.values(b.cards).find(isTray) || null;
-  const boardCount = (b) => Object.values(b.cards).filter((c) => !isTray(c)).length;
+  const isPanel = (c) => !!c && c.type === 'panel'; // a flat coloured work area drawn on the Mac or the PC: it lies under the cards. The phone shows it and leaves it alone
+  const panelHex = (c) => (/^#[0-9a-f]{6}$/i.test((c && c.color) || '') ? c.color.toLowerCase() : '#ffffff');
+  const panelDark = (hex) => { const v = [1, 3, 5].map((i) => { const k = parseInt(hex.slice(i, i + 2), 16) / 255; return k <= 0.03928 ? k / 12.92 : Math.pow((k + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] < 0.18; };
+  const boardCount = (b) => Object.values(b.cards).filter((c) => !isTray(c) && !isPanel(c)).length;
   function ensureTray(b) { let t = trayOf(b); if (!t) { t = { id: uid('c'), type: 'column', tray: true, title: 'Unsorted', x: 0, y: 0, w: 304, z: 0, m: Date.now() }; b.cards[t.id] = t; } return t; }
 
   // ---- merging: the same rule the Mac uses (merge3 in app/server.py)
@@ -339,6 +342,7 @@
     const el = h('div', 'card t-' + (c.type || 'note')); el.dataset.id = c.id;
     if (CCOL.test(c.color || '') && /^(note|todo|link|table|column)$/.test(c.type) && !c.tray) el.classList.add('cc', 'cc-' + c.color); // a card's colour, set on the Mac or by Claude
     const add = (...x) => el.append(...x);
+    if (isPanel(c)) { el.style.background = panelHex(c); if (c.title) add(h('div', 'pnname', c.title)); return el; }
     if (c.type === 'note') { const body = h('div', 'nbody'); body.innerHTML = sanitize(c.html); if (!textOf(c.html)) body.classList.add('empty'); add(body); }
     else if (c.type === 'image') {
       const fr = h('div', 'media'); fr.style.aspectRatio = String(clamp(c.ar || 1.5, 0.2, 5)); const img = h('img'); img.alt = ''; img.loading = 'lazy';
@@ -426,7 +430,7 @@
   }
   // ---- list: the board read top to bottom, columns as sections
   function readingOrder(b) {
-    const top = Object.values(b.cards).filter((c) => !inCol(c, b) && !isTray(c));
+    const top = Object.values(b.cards).filter((c) => !inCol(c, b) && !isTray(c) && !isPanel(c));
     top.sort((a, z) => (Math.abs((a.y || 0) - (z.y || 0)) < 40 ? (a.x || 0) - (z.x || 0) : (a.y || 0) - (z.y || 0)));
     return top;
   }
@@ -449,6 +453,7 @@
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const c of top) {
       const el = cardEl(c, b, 'canvas'); el.style.left = (c.x || 0) + 'px'; el.style.top = (c.y || 0) + 'px'; el.style.width = (c.type === 'board' ? 128 : c.w || 240) + 'px'; el.style.zIndex = c.z || 0;
+      if (isPanel(c)) { el.style.width = (c.w || 640) + 'px'; el.style.height = (c.h || 400) + 'px'; if (!(c.z < 0)) el.style.zIndex = -1; }
       world.append(el);
       minX = Math.min(minX, c.x || 0); minY = Math.min(minY, c.y || 0); maxX = Math.max(maxX, (c.x || 0) + (c.w || 240)); maxY = Math.max(maxY, (c.y || 0) + 200);
     }
@@ -457,6 +462,8 @@
     // lines and pen marks, once the cards have their real sizes
     requestAnimationFrame(() => {
       for (const el of world.children) { const c = b.cards[el.dataset.id]; if (c) { maxY = Math.max(maxY, (c.y || 0) + el.offsetHeight); } }
+      const panels = top.filter(isPanel).sort((p, q) => (q.z || 0) - (p.z || 0)); // the top one first
+      if (panels.length) for (const el of world.children) { const c = b.cards[el.dataset.id]; if (!c || c.type !== 'board') continue; const cx = (c.x || 0) + el.offsetWidth / 2, cy = (c.y || 0) + el.offsetHeight / 2; const p = panels.find((k) => cx >= k.x && cx <= k.x + (k.w || 640) && cy >= k.y && cy <= k.y + (k.h || 400)); if (p) el.classList.add('pn-on', panelDark(panelHex(p)) ? 'pn-ondark' : 'pn-onlight'); }
       drawOverlay(b, world);
       const saved = S.view['cam:' + S.cur];
       const W = stage.clientWidth, H = stage.clientHeight; const pad = 16;
@@ -531,7 +538,7 @@
   }
   // long press: what you can do with a card
   let pressT = 0;
-  screen.addEventListener('pointerdown', (e) => { const el = e.target.closest('.card'); if (!el) return; const x = e.clientX, y = e.clientY; clearTimeout(pressT); pressT = setTimeout(() => { if (navigator.vibrate) navigator.vibrate(10); cardSheet(el.dataset.id); }, 550); const cancel = (ev) => { if (ev.type !== 'pointermove' || Math.hypot(ev.clientX - x, ev.clientY - y) > 8) { clearTimeout(pressT); window.removeEventListener('pointermove', cancel); window.removeEventListener('pointerup', cancel); } }; window.addEventListener('pointermove', cancel); window.addEventListener('pointerup', cancel); });
+  screen.addEventListener('pointerdown', (e) => { const el = e.target.closest('.card'); if (!el || el.classList.contains('t-panel')) return; const x = e.clientX, y = e.clientY; clearTimeout(pressT); pressT = setTimeout(() => { if (navigator.vibrate) navigator.vibrate(10); cardSheet(el.dataset.id); }, 550); const cancel = (ev) => { if (ev.type !== 'pointermove' || Math.hypot(ev.clientX - x, ev.clientY - y) > 8) { clearTimeout(pressT); window.removeEventListener('pointermove', cancel); window.removeEventListener('pointerup', cancel); } }; window.addEventListener('pointermove', cancel); window.addEventListener('pointerup', cancel); });
   screen.addEventListener('contextmenu', (e) => { if (e.target.closest('.card')) e.preventDefault(); });
 
   // ------------------------------------------------------------------ sheets (the panels that slide up)
@@ -678,6 +685,7 @@
           if (isLocked(b)) { if (b.title && b.title.toLowerCase().includes(q)) { out.append(result(b.id, '▦ ' + b.title, '')); n++; } continue; } // only a locked notebook's name, never what is in it
           if (titleOf(b).toLowerCase().includes(q)) { out.append(result(b.id, '▦ ' + titleOf(b), '')); n++; }
           for (const c of Object.values(b.cards)) {
+            if (isPanel(c)) continue;
             const t = (c.type === 'note' ? textOf(c.html).replace(/\s+/g, ' ') : [c.title, c.caption, c.desc, c.url, ...(c.items || []).map((i) => i.text)].filter(Boolean).join(' '));
             const at = t.toLowerCase().indexOf(q); if (at < 0) continue;
             out.append(result(b.id, t.slice(Math.max(0, at - 30), at + 70), titleOf(b))); if (++n > 60) break;
